@@ -71,7 +71,7 @@ export function DashboardView({
         {tripSuggestion && (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
             <PlaneIcon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-40 flex-1">
               Looks like you were in <span className="font-medium">{tripSuggestion.city}</span>. Track it as a trip?
             </span>
             <SuggestionActions suggestion={tripSuggestion} />

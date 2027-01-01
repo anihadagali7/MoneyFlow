@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRightIcon, MapPinIcon, PlaneIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { NewTripButton, SuggestionActions } from "@/components/trips/trip-controls";
+import { HomeCities, NewTripButton, SuggestionActions } from "@/components/trips/trip-controls";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCents } from "@/lib/money";
 import type { TripsData } from "@/lib/trips";
@@ -36,7 +36,7 @@ export function TripsView({ data, today }: { data: TripsData; today: string }) {
               {data.suggestions.map((s) => (
                 <li key={s.key} className="flex flex-wrap items-center gap-3 py-3">
                   <MapPinIcon className="size-4 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-40 flex-1">
                     <div className="truncate text-sm font-medium">{s.city}</div>
                     <div className="text-xs text-muted-foreground">
                       {dateRange(s.startsOn, s.endsOn)} · {s.transactionIds.length + s.bookingIds.length} charges ·{" "}
@@ -87,6 +87,19 @@ export function TripsView({ data, today }: { data: TripsData; today: string }) {
           ))}
         </div>
       )}
+
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle>Where you live</CardTitle>
+          <CardDescription>
+            Spending in these cities isn&apos;t treated as a trip. If you moved, add your old city too. Use the city name
+            as it appears on your charges.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <HomeCities homes={data.homes} />
+        </CardContent>
+      </Card>
     </>
   );
 }

@@ -22,7 +22,7 @@ const chicago = [
 ];
 const netflixDuringTrip = t("2026-09-04", null, "subscriptions_streaming", 17_99);
 const all = [...home, flight, hotel, ...chicago, netflixDuringTrip];
-const none = { existing: [], dismissed: new Set<string>(), taggedIds: new Set<string>() };
+const none = { homes: [] as string[], existing: [], dismissed: new Set<string>(), taggedIds: new Set<string>() };
 
 describe("homeCity", () => {
   it("is where most in-person spending happens", () => {
@@ -47,6 +47,11 @@ describe("suggestTrips", () => {
     expect(suggestTrips([...home, ...dayTrip, ...tooFew], none)).toEqual([]);
   });
 
+  it("doesn't suggest a trip in a city the user lives in", () => {
+    expect(suggestTrips(all, { ...none, homes: [" CHICAGO"] })).toEqual([]);
+    expect(suggestTrips(all, { ...none, homes: ["Queens"] })).toHaveLength(1); // the guessed home still counts
+  });
+
   it("splits trips separated by more than 3 days", () => {
     const trips = suggestTrips(
       [...home, ...["2026-03-01", "2026-03-02", "2026-03-03"].map((d) => t(d, "Miami")), ...["2026-03-10", "2026-03-11", "2026-03-12"].map((d) => t(d, "Austin"))],
@@ -64,7 +69,7 @@ describe("suggestTrips", () => {
 
 describe("manual trips", () => {
   it("picks travel and away-from-home charges in the window, not streaming at home", () => {
-    const ids = tripTransactions(all, "brooklyn", { startsOn: "2026-09-02", endsOn: "2026-09-07" });
+    const ids = tripTransactions(all, new Set(["brooklyn"]), { startsOn: "2026-09-02", endsOn: "2026-09-07" });
     expect(ids).toContain(hotel.id);
     expect(ids).not.toContain(netflixDuringTrip.id);
     expect(tripBookings(all, "2026-09-03", new Set())).toEqual([flight.id]);

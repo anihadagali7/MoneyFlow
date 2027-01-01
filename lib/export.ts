@@ -97,6 +97,7 @@ export async function buildExport(tx: Tx, crypto: UserCrypto) {
     trips: tagRows
       .filter((t) => t.kind === "trip")
       .map((t) => ({ name: tagName.get(t.id), startsOn: t.startsOn, endsOn: t.endsOn })),
+    homeCities: tagRows.filter((t) => t.kind === "home_city").map((t) => tagName.get(t.id)),
     subscriptions: streamRows
       .filter((s) => !s.dismissed)
       .map((s) => ({

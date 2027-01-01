@@ -5,11 +5,13 @@ import { useState, useTransition } from "react";
 import { MoreHorizontalIcon, PencilIcon, PlaneIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
+  addHomeCityAction,
   addToTripAction,
   createTripAction,
   deleteTripAction,
   dismissSuggestionAction,
   removeFromTripAction,
+  removeHomeCityAction,
   updateTripAction,
 } from "@/actions/trips";
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCents } from "@/lib/money";
+import type { HomeCity } from "@/lib/trips";
 import type { SuggestedTrip } from "@/lib/trips/detect";
 import type { TxnRow } from "@/lib/views/data";
 import { shortDate } from "@/lib/views/dates";
@@ -145,6 +148,20 @@ export function SuggestionActions({ suggestion }: { suggestion: SuggestedTrip })
         <PlaneIcon /> Create trip
       </Button>
       <Button
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            const result = await addHomeCityAction(suggestion.city);
+            if (!result.ok) return void toast.error(result.error);
+            toast.success(`${suggestion.city} saved as home`, { description: "Spending there won't be suggested as a trip." });
+          })
+        }
+      >
+        I live here
+      </Button>
+      <Button
         size="icon-sm"
         variant="ghost"
         aria-label={`Not a trip: ${suggestion.city}`}
@@ -158,6 +175,61 @@ export function SuggestionActions({ suggestion }: { suggestion: SuggestedTrip })
       >
         <XIcon />
       </Button>
+    </div>
+  );
+}
+
+export function HomeCities({ homes }: { homes: HomeCity[] }) {
+  const [city, setCity] = useState("");
+  const [pending, startTransition] = useTransition();
+  return (
+    <div className="grid gap-3">
+      {homes.length > 0 && (
+        <ul className="divide-y text-sm">
+          {homes.map((h) => (
+            <li key={h.id} className="flex items-center gap-3 py-1.5">
+              <span className="min-w-0 flex-1 truncate font-medium">{h.city}</span>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`Remove ${h.city}`}
+                disabled={pending}
+                onClick={() =>
+                  startTransition(async () => {
+                    const result = await removeHomeCityAction(h.id);
+                    if (!result.ok) toast.error(result.error);
+                  })
+                }
+              >
+                <XIcon />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          startTransition(async () => {
+            const result = await addHomeCityAction(city);
+            if (!result.ok) return void toast.error(result.error);
+            setCity("");
+          });
+        }}
+      >
+        <Input
+          aria-label="City you live in"
+          placeholder="e.g. Brooklyn"
+          required
+          maxLength={80}
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+        />
+        <Button type="submit" variant="outline" disabled={pending}>
+          <PlusIcon /> Add
+        </Button>
+      </form>
     </div>
   );
 }

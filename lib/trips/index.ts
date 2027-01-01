@@ -4,10 +4,11 @@ import type { Tx } from "@/lib/db/core";
 import { categories, tags, transactions, transactionTags } from "@/lib/db/schema";
 import type { Today } from "@/lib/time";
 import { loadTxnRows, type TxnRow } from "@/lib/views/data";
-import { homeCity, shiftDays, suggestTrips, tripBookings, tripTransactions, type SuggestedTrip, type TripCandidate } from "./detect";
+import { homeCities, normalizeCity, shiftDays, suggestTrips, tripBookings, tripTransactions, type SuggestedTrip, type TripCandidate } from "./detect";
 
 const TRIP = "trip";
 const DISMISSED = "trip_dismissed"; // a suggestion the user said wasn't a trip; name_ct holds its key
+const HOME = "home_city"; // a city the user lives in, so spending there isn't a trip; name_ct holds it
 const LOOKBACK_DAYS = 400;
 
 const notTransfer = or(isNull(categories.kind), ne(categories.kind, "transfer"));
@@ -80,10 +81,32 @@ async function summarize(tx: Tx, crypto: UserCrypto, tripRows: Array<typeof tags
   });
 }
 
-export type TripsData = { trips: TripSummary[]; suggestions: SuggestedTrip[] };
+export type HomeCity = { id: string; city: string };
+
+export async function loadHomeCities(tx: Tx, crypto: UserCrypto): Promise<HomeCity[]> {
+  const rows = await tx
+    .select({ id: tags.id, nameCt: tags.nameCt })
+    .from(tags)
+    .where(and(eq(tags.userId, crypto.userId), eq(tags.kind, HOME)));
+  return rows
+    .map((r) => ({ id: r.id, city: crypto.decrypt("tags", "name_ct", r.nameCt) }))
+    .sort((a, b) => a.city.localeCompare(b.city));
+}
+
+export async function addHomeCity(tx: Tx, crypto: UserCrypto, city: string) {
+  const homes = await loadHomeCities(tx, crypto);
+  if (homes.some((h) => normalizeCity(h.city) === normalizeCity(city))) return;
+  await tx.insert(tags).values({ userId: crypto.userId, kind: HOME, nameCt: crypto.encrypt("tags", "name_ct", city) });
+}
+
+export async function removeHomeCity(tx: Tx, userId: string, id: string) {
+  await tx.delete(tags).where(and(eq(tags.id, id), eq(tags.userId, userId), eq(tags.kind, HOME)));
+}
+
+export type TripsData = { trips: TripSummary[]; suggestions: SuggestedTrip[]; homes: HomeCity[] };
 
 export async function loadTrips(tx: Tx, crypto: UserCrypto, today: Today): Promise<TripsData> {
-  const [tagRows, candidates, tagged] = await Promise.all([
+  const [tagRows, candidates, tagged, homes] = await Promise.all([
     tx.select().from(tags).where(inArray(tags.kind, [TRIP, DISMISSED])),
     loadCandidates(tx, crypto, shiftDays(today.iso, -LOOKBACK_DAYS)),
     tx
@@ -91,12 +114,15 @@ export async function loadTrips(tx: Tx, crypto: UserCrypto, today: Today): Promi
       .from(transactionTags)
       .innerJoin(tags, eq(tags.id, transactionTags.tagId))
       .where(eq(tags.kind, TRIP)),
+    loadHomeCities(tx, crypto),
   ]);
   const trips = tagRows.filter((t) => t.kind === TRIP).sort((a, b) => (b.startsOn ?? "").localeCompare(a.startsOn ?? ""));
   const dismissed = new Set(tagRows.filter((t) => t.kind === DISMISSED).map((t) => crypto.decrypt("tags", "name_ct", t.nameCt)));
   return {
+    homes,
     trips: await summarize(tx, crypto, trips),
     suggestions: suggestTrips(candidates, {
+      homes: homes.map((h) => h.city),
       existing: trips.map((t) => ({ startsOn: t.startsOn!, endsOn: t.endsOn! })),
       dismissed,
       taggedIds: new Set(tagged.map((r) => r.id)),
@@ -161,7 +187,8 @@ export async function createTrip(
   let ids = input.transactionIds;
   if (!ids) {
     const candidates = await loadCandidates(tx, crypto, shiftDays(input.startsOn, -120));
-    const inWindow = tripTransactions(candidates, homeCity(candidates), input);
+    const saved = (await loadHomeCities(tx, crypto)).map((h) => h.city);
+    const inWindow = tripTransactions(candidates, homeCities(candidates, saved), input);
     ids = [...inWindow, ...tripBookings(candidates, input.startsOn, new Set(inWindow))];
   }
   const [trip] = await tx
