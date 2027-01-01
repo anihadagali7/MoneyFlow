@@ -253,6 +253,7 @@ const chicago = {
   ],
 };
 const trips: TripsData = {
+  homes: [{ id: "home-1", city: "Brooklyn" }],
   trips: [
     chicago,
     {

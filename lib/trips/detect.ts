@@ -2,8 +2,8 @@
  * Trip detection. Pure functions over decrypted, already-filtered transactions
  * (card payments and transfers removed by the caller).
  *
- * Home is the city where most in-person spending happens. A trip is a run of spending in
- * other cities with no gap longer than MAX_GAP_DAYS. Online charges have no city, so
+ * Home is the city where most in-person spending happens, plus any the user saved. A trip is a
+ * run of spending in other cities with no gap longer than MAX_GAP_DAYS. Online charges have no city, so
  * travel-category charges (flights, hotels) inside the trip window are added too, and
  * flights/hotels booked in the 90 days before the trip are offered as bookings.
  */
@@ -50,6 +50,11 @@ export function homeCity(txns: TripCandidate[]): string | null {
   return best;
 }
 
+/** The guessed home plus the ones the user saved, normalized. */
+export function homeCities(txns: TripCandidate[], saved: string[]): Set<string> {
+  return new Set([homeCity(txns), ...saved.map(normalizeCity)].filter((c) => c !== null));
+}
+
 const overlaps = (a: DateRange, b: DateRange) => a.startsOn <= b.endsOn && b.startsOn <= a.endsOn;
 
 function mostCommonOriginal(cities: string[]): string {
@@ -68,12 +73,12 @@ function mostCommonOriginal(cities: string[]): string {
  * plus travel-category charges (often online, with no city). Home spending on the same
  * days (rent, streaming) is left out.
  */
-export function tripTransactions(txns: TripCandidate[], home: string | null, range: DateRange): string[] {
+export function tripTransactions(txns: TripCandidate[], homes: Set<string>, range: DateRange): string[] {
   return txns
     .filter((t) => t.date >= range.startsOn && t.date <= range.endsOn)
     .filter((t) => {
       const city = normalizeCity(t.city);
-      return (city && city !== home) || (t.slug !== null && TRAVEL_SLUGS.has(t.slug));
+      return (city && !homes.has(city)) || (t.slug !== null && TRAVEL_SLUGS.has(t.slug));
     })
     .map((t) => t.id);
 }
@@ -88,15 +93,14 @@ export function tripBookings(txns: TripCandidate[], startsOn: string, exclude: S
 
 export function suggestTrips(
   txns: TripCandidate[],
-  opts: { existing: DateRange[]; dismissed: Set<string>; taggedIds: Set<string> },
+  opts: { homes: string[]; existing: DateRange[]; dismissed: Set<string>; taggedIds: Set<string> },
 ): SuggestedTrip[] {
-  const home = homeCity(txns);
-  if (!home) return [];
+  const homes = homeCities(txns, opts.homes);
 
   const away = txns
     .filter((t) => {
       const c = normalizeCity(t.city);
-      return c && c !== home && !opts.taggedIds.has(t.id);
+      return c && !homes.has(c) && !opts.taggedIds.has(t.id);
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -119,7 +123,7 @@ export function suggestTrips(
     const key = `${range.startsOn}:${normalizeCity(city)}`;
     if (opts.dismissed.has(key)) continue;
 
-    const ids = tripTransactions(txns, home, range).filter((id) => !opts.taggedIds.has(id));
+    const ids = tripTransactions(txns, homes, range).filter((id) => !opts.taggedIds.has(id));
     const bookingIds = tripBookings(txns, range.startsOn, new Set([...ids, ...opts.taggedIds]));
     const totalCents = [...ids, ...bookingIds].reduce((a, id) => a + (byId.get(id)?.amountCents ?? 0), 0);
     suggestions.push({ key, city, ...range, transactionIds: ids, bookingIds, totalCents });

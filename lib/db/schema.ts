@@ -117,7 +117,7 @@ export const tags = pgTable("tags", {
   nameCt: bytea("name_ct").notNull(),
   startsOn: date("starts_on"),
   endsOn: date("ends_on"),
-  kind: text("kind").notNull().default("custom"), // custom | trip | project
+  kind: text("kind").notNull().default("custom"), // custom | trip | project | home_city
 });
 
 /** Recurring charges (subscriptions, bills), detected from transaction history (lib/subscriptions). */

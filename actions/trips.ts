@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { withUser } from "@/lib/db";
 import { allow } from "@/lib/guard";
 import { RateLimitError } from "@/lib/rate-limit";
-import { addToTrip, createTrip, deleteTrip, dismissSuggestion, removeFromTrip, updateTrip } from "@/lib/trips";
+import { addHomeCity, addToTrip, createTrip, deleteTrip, dismissSuggestion, removeFromTrip, removeHomeCity, updateTrip } from "@/lib/trips";
 import { loadUserContext } from "@/lib/user";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
@@ -15,6 +15,13 @@ const isoDate = z.iso.date({ error: "Use a valid date" });
 const TripInput = z
   .object({ name: z.string().trim().min(1, "Give the trip a name").max(80), startsOn: isoDate, endsOn: isoDate })
   .refine((v) => v.endsOn >= v.startsOn, { message: "The trip must end on or after it starts", path: ["endsOn"] });
+
+// Banks send just the city, so "Brooklyn, NY" has to become "Brooklyn" to match.
+const CityInput = z
+  .string()
+  .max(80, "That city name is too long")
+  .transform((s) => s.split(",")[0].trim())
+  .pipe(z.string().min(1, "Enter a city"));
 
 function refresh(id?: string) {
   revalidatePath("/trips");
@@ -89,6 +96,24 @@ export async function dismissSuggestionAction(key: string, startsOn: string): Pr
     await withUser(userId, async (tx) =>
       dismissSuggestion(tx, (await loadUserContext(tx, userId)).crypto, k, isoDate.parse(startsOn)),
     );
+    refresh();
+    return { ok: true, data: undefined };
+  });
+}
+
+export async function addHomeCityAction(city: string): Promise<Result> {
+  return guarded(async (userId) => {
+    const parsed = CityInput.safeParse(city);
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Enter a city" };
+    await withUser(userId, async (tx) => addHomeCity(tx, (await loadUserContext(tx, userId)).crypto, parsed.data));
+    refresh();
+    return { ok: true, data: undefined };
+  });
+}
+
+export async function removeHomeCityAction(id: string): Promise<Result> {
+  return guarded(async (userId) => {
+    await withUser(userId, (tx) => removeHomeCity(tx, userId, z.uuid().parse(id)));
     refresh();
     return { ok: true, data: undefined };
   });

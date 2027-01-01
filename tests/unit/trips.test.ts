@@ -3,7 +3,7 @@ import { loadUserCrypto } from "@/lib/crypto/userCrypto";
 import { runAsUser, type Db } from "@/lib/db/core";
 import { tags } from "@/lib/db/schema";
 import { syncItem } from "@/lib/plaid/sync";
-import { addToTrip, createTrip, deleteTrip, dismissSuggestion, loadTripDetail, loadTrips, removeFromTrip } from "@/lib/trips";
+import { addHomeCity, addToTrip, createTrip, deleteTrip, dismissSuggestion, loadTripDetail, loadTrips, removeFromTrip, removeHomeCity } from "@/lib/trips";
 import type { Today } from "@/lib/time";
 import { page, plaidTxn, provider, runner, seedUserWithItem } from "../helpers/fixtures";
 import { createTestDb } from "../helpers/testDb";
@@ -77,6 +77,20 @@ describe("trips", () => {
     );
     expect(await ctx((tx) => addToTrip(tx, U, other.id, [grocer.id]))).toBe(0);
     expect((await ctx((tx, c) => loadTrips(tx, c, today))).trips).toHaveLength(0);
+  });
+
+  it("stops suggesting trips to a saved home city until it's removed", async () => {
+    await ctx((tx, c) => addHomeCity(tx, c, "Chicago"));
+    await ctx((tx, c) => addHomeCity(tx, c, "chicago ")); // same city, saved once
+    const data = await ctx((tx, c) => loadTrips(tx, c, today));
+    expect(data.homes.map((h) => h.city)).toEqual(["Chicago"]);
+    expect(data.suggestions).toHaveLength(0);
+    const id = await ctx((tx, c) => createTrip(tx, c, { name: "Staycation", startsOn: "2026-09-03", endsOn: "2026-09-06" }));
+    expect((await ctx((tx, c) => loadTripDetail(tx, c, id)))!.rows).toHaveLength(0);
+    await ctx((tx) => deleteTrip(tx, id));
+
+    await ctx((tx) => removeHomeCity(tx, U, data.homes[0].id));
+    expect((await ctx((tx, c) => loadTrips(tx, c, today))).suggestions).toHaveLength(1);
   });
 
   it("remembers a dismissed suggestion", async () => {
